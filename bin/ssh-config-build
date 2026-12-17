@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+# shellcheck source=../lib/composer.sh
+source "$SCRIPT_DIR/../lib/composer.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: ssh-config-build [options]
+
+Compose an OpenSSH client config from ordered TOML fragments.
+
+Options:
+  --config FILE   TOML source (default: ssh-config.toml)
+  --root DIR      Base directory for fragment paths
+  --output FILE   Override output.path from the config
+  --check         Validate fragments without writing output
+  -h, --help      Show this message
+USAGE
+}
+
+config="ssh-config.toml"
+root=""
+output=""
+check_mode="false"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --config)
+      config="${2:?missing value for --config}"
+      shift 2
+      ;;
+    --root)
+      root="${2:?missing value for --root}"
+      shift 2
+      ;;
+    --output)
+      output="${2:?missing value for --output}"
+      shift 2
+      ;;
+    --check)
+      check_mode="true"
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      printf 'unknown option: %s\n' "$1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [[ -z $root ]]; then
+  root=$(CDPATH= cd -- "$(dirname -- "$config")" && pwd)
+fi
+
+parse_config "$config" || exit 2
+
+if [[ -n $output ]]; then
+  if [[ $output != /* ]]; then
+    output="$root/$output"
+  fi
+elif [[ $COMPOSER_OUTPUT == /* ]]; then
+  output="$COMPOSER_OUTPUT"
+else
+  output="$root/$COMPOSER_OUTPUT"
+fi
+
+compose_config "$root" "$output" "$check_mode"
